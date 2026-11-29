@@ -19,5 +19,8 @@
 - **远端 ASR 兜底**：GPU 不可用或长时间排队时可切远端 ASR，失败自动回退本地引擎。
 - **部署参数化**：镜像/容器名、数据与模型目录、监听地址与端口、代理、Ollama 地址全部走 `.env` / compose 变量；
   `scripts/fetch_models.sh` 可重复执行并补齐 turbo/small 模型；健康检查、日志轮转与 GPU 预留成为默认配置。
+- **修复**：说话人分离晚于润色完成时，`*.polish.md` 的段头会一直写成「说话人不确定」——
+  现在 diar 回填后按句子起始时间对齐最新说话人标签重新生成润色版导出。
+- **修复**：`merge._wrap_lines` 在文本超过两行时不再产出超长行（贪心折行 + 找不到标点就硬切）。
 
 [1.0.0]: https://example.invalid/asr-pipeline/releases/tag/v1.0.0

@@ -1125,6 +1125,27 @@ class Master:
             return
         if not pol:
             return
+        # 润色句表可能是 diar 完成前生成的（speaker 为空/旧的局部 id）。
+        # 用最终的句表（tasks.sentences）按 start 对齐一次，否则段头会写成「说话人不确定」。
+        try:
+            fresh = t.get("sentences")
+            if isinstance(fresh, str):
+                fresh = json.loads(fresh)
+            if fresh:
+                by_start = {}
+                for x in fresh:
+                    try:
+                        by_start[round(float(x["start"]), 1)] = x.get("speaker") or ""
+                    except Exception:
+                        continue
+                for p in pol:
+                    try:
+                        sp = by_start.get(round(float(p["start"]), 1))
+                    except Exception:
+                        continue
+                    p["speaker"] = sp or ""
+        except Exception:
+            log.debug("润色版说话人对齐失败 %s", t.get("id"))
         try:
             md = merge.build_markdown(t, chunks, "", diar, pol)
             (task_dir(t["id"]) / "transcript.polish.md").write_text(md, encoding="utf-8")
