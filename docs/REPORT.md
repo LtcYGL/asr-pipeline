@@ -621,3 +621,41 @@ docker exec -it asr-pipeline python3 -c "import sqlite3; c=sqlite3.connect('/dat
 
 > 坑：`docker cp` 只改容器可写层，`docker compose up -d` 重建容器就会丢；改后端代码一律走 build。
 > dockerd 曾把 `HTTP_PROXY=http://127.0.0.1:7890` 写死在 `/etc/systemd/system/docker.service.d/proxy.conf`，代理节点失效时所有 pull 都 EOF；已清空为只留 NO_PROXY。
+
+---
+
+## 附：v16 1.0.0 全量审计与发布（2026-11-29）
+
+从 v15 之后做了一次端到端审计（三份审计报告见 `docs/audit-backend.md` / `audit-frontend.md` / `audit-infra.md`），按 P0→P2 修复后发布 1.0.0：<https://github.com/LtcYGL/asr-pipeline>（MIT，tag `v1.0.0`）。
+
+### 修掉的真问题（摘要）
+
+| 类别 | 问题 | 处理 |
+| --- | --- | --- |
+| 数据一致性 | 改 chunk 文本后 `tasks.sentences` 不失效，原文与校对台/导出长期错位 | 文本变更即置空句子表，按需重建 |
+| 调度 | 派发与失败回调双计 `attempts`；OOM 时重试判定永不成立→无限重试 | 只在失败回调计数；OOM 单独计数，超过 2 次转失败并可切远端 |
+| 调度 | 卡死重置不撤销旧 job，同 chunk 双跑双写；uid 缺失时按 (kind,task_id) 猜 inflight 会写错 idx | 重置时撤销 inflight；uid 缺失直接丢弃结果并告警 |
+| 调度 | media 超时/requeue 后 `downloading` 分支空转，任务永久卡住 | 超时把 status 退回 queued/extracting/segmenting |
+| 性能 | 无 Range 的音频请求 `read_bytes()` 整段读入内存（4h wav≈1.7GB） | 改 `FileResponse` + 256KB 分块流式输出 |
+| 性能 | SSE 里同步调 `nvidia-smi`（阻塞事件循环）且每次 `nvmlInit` 不释放 | `run_in_threadpool` + NVML 只初始化一次 |
+| 并发 | 派发循环每个 pending chunk 都读整段 wav，一个 tick 最多 200 个 | 只按空闲槽位派发，且限制批量 |
+| 一致性 | 说话人合并要写三张表却分三个事务 | 合并为单事务，失败整体回滚 |
+| 安全 | 全站无鉴权；`put_providers` 裸 dict 透传；URL 不限 host（可 SSRF 内网） | 可选 `ASR_API_TOKEN`；供应方字段白名单且沿用已存 key；URL 平台白名单（`ASR_ALLOW_ANY_URL` 可放开） |
+| 健壮性 | 字幕折行在文本 > 2×行宽时产出 88 字超长行 | 贪心折行，找不到标点就硬切，保证每行 ≤42 字 |
+| 正确性 | diar 晚于润色完成时 `*.polish.md` 永远写「说话人不确定」 | diar 回填后按句子起始时间对齐最终标签重写润色版 |
+| 前端 | 深链校对台不随 SSE 更新、Cookie 站点行无事件、新 chunk 不插 DOM、句子 title 未转义、说话人下拉把显示名写回、展开行被周期重拉、`confirmModal` 任意 Enter 即确认 | 逐项修复（详见 `docs/audit-frontend.md` 勾选状态），前端 `?v=30` |
+| 工程 | 无测试、无 CI、无版本号、compose 写死内网路径、Dockerfile 无健康检查 | 新增 `tests/`（10 例）+ GitHub Actions；`__version__=1.0.0`；compose 全参数化；HEALTHCHECK |
+
+### 1.0.0 上线验证（实机）
+
+- `GET /api/health` → `{"ok":true,"version":"1.0.0","db":true,"master":true,"workers":{"cpu":4,"gpu":1,"cpu_whisper":1,"media":2,"diar":4}}`。
+- 新投 3m33s 英文 MV（`1d5658d87589`）：0:50 出稿、4/4 chunk、diar 1 片 126s、润色落库、`polish.md` 段头为「说话人1」；SRT 31 条 cue、maxline 41、maxdur 6.83s、超 7.3s 为 0。
+- 既有 12m33s 与 49m15s 任务重算导出：190 cue / maxline 42 / maxdur 5.92s、594 cue / maxline 42 / maxdur 7.06s，均无溢出。
+- 前端三页目视（`?v=30`）：任务台状态与进度、校对台（波形 + 16px 说话人色带 + 句子行 + 验收 + 润色）、设置页（资源调度 / 切片 / 引擎 / LLM·ASR 通道 3 条供应商）均正常，控制台无报错。
+
+### 已知残留（1.0.0 不打补丁的）
+
+1. 纯音乐/演唱段落 diar 不覆盖，句子会显示「说话人不确定」（separation 模型对歌唱段 VAD 不放行）；可手动逐句改派。
+2. 同一段 213s 音频两次 diar 得到 8 段 / 30 段，最终聚类都是 1 人，但 turn 数量不稳定（模型侧非确定性），不影响最终说话人标签。
+3. 单窗口润色失败仍可能保留 ASR 原文（有盲猜重试，不是零失败）。
+4. 全站鉴权是可选开关而非默认开启；对公网暴露前必须设置 `ASR_API_TOKEN` 并放在反向代理后面。
