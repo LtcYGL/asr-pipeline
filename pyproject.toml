@@ -1,0 +1,11 @@
+[project]
+name = "asr-pipeline"
+version = "1.0.0"
+description = "Self-hosted video-to-transcript pipeline: download, VAD chunking, heterogeneous ASR, diarization, LLM polish, review and export."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

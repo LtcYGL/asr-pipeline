@@ -1,0 +1,85 @@
+# ASR Pipeline — 单容器部署（API + 静态站 + master 调度器 + worker 池）
+#
+# 快速开始：
+#   cp .env.example .env      # 按注释改路径/端口/代理
+#   bash scripts/fetch_models.sh ./models
+#   docker compose up -d --build
+#
+# 所有 *_HOST / HOST_* 变量都是宿主机侧路径或端口，容器内路径固定为 /data、/models。
+services:
+  asr:
+    build:
+      context: .
+      args:
+        APT_MIRROR: ${APT_MIRROR:-mirrors.aliyun.com}
+        PIP_INDEX: ${PIP_INDEX:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: asr-pipeline:1.0.0
+    container_name: ${CONTAINER_NAME:-asr-pipeline}
+    restart: unless-stopped
+    shm_size: "2gb"            # shared_memory 传音频 Chunk，必须放大（默认 64MB 会爆）
+    mem_limit: ${MEM_LIMIT:-11g}   # 硬上限：OOM 只在本容器内发生，不拖垮整台宿主机
+    stop_grace_period: 30s     # 入口脚本 TERM 后最多等 15s 再强杀子进程，这里留足余量
+    # 不设 cpuset：容器用宿主机的全部核，加核后在设置页勾"自动探测"即可让池子跟着长。
+    # 想固定绑核（缓存局部性更好、抖动更小）再解除下面两行之一定义：
+    # cpuset: "0-15"           # 绑核，按实际核数改
+    # cpus: 15.0               # 或配额（与 cpuset 二选一）
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      DATA_DIR: /data
+      MODELS_DIR: /models
+      WEB_PORT: "8300"
+      # LLM 润色：远端 OpenAI 兼容供应商在设置页配，Ollama 是本地垫底
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      PROXY: ${PROXY:-}                          # 例 http://host.docker.internal:7890（YouTube 需要）
+      COOKIES_FILE: /data/cookies.txt            # 设置页导入的 cookie 落在这里
+      # 引擎统一为 faster-whisper 家族：GPU = large-v3-turbo（全语种），
+      # CPU 兜底 = 同一个 turbo 的 int8（同 tokenizer、同基线，慢但可复现）。
+      # SenseVoice 是可选的"中文加速（实验）"：ASR_CPU_ENGINE=sensevoice 才启用。
+      ASR_CPU_ENGINE: ${ASR_CPU_ENGINE:-whisper}
+      ASR_CPU_WORKERS: ${ASR_CPU_WORKERS:-0}
+      ASR_CPU_THREADS: ${ASR_CPU_THREADS:-2}
+      ASR_GPU_WORKERS: ${ASR_GPU_WORKERS:-1}
+      ASR_CPU_WHISPER_WORKERS: ${ASR_CPU_WHISPER_WORKERS:-2}
+      ASR_CPU_WHISPER_MODEL: ${ASR_CPU_WHISPER_MODEL:-faster-whisper-large-v3-turbo}
+      ASR_GPU_MODEL: ${ASR_GPU_MODEL:-auto}      # auto: 有 turbo 用 turbo，否则 large-v3
+      MEDIA_WORKERS: ${MEDIA_WORKERS:-2}
+      DIAR_WORKERS: ${DIAR_WORKERS:-4}
+      DIAR_THREADS: ${DIAR_THREADS:-2}
+      DIAR_SLAB_SEC: ${DIAR_SLAB_SEC:-240}       # 单 slab 时长；断点续跑沿用该任务首次的尺寸
+      DIAR_MERGE_THRESHOLD: ${DIAR_MERGE_THRESHOLD:-0.38}
+      DIAR_MAX_SPEAKERS: ${DIAR_MAX_SPEAKERS:-8}      # 人数下限（时长越长上限越高）
+      DIAR_MAX_SPEAKERS_HARD: ${DIAR_MAX_SPEAKERS_HARD:-16}
+      DIAR_MIN_CLUSTER_SEC: ${DIAR_MIN_CLUSTER_SEC:-12}  # 低于它的簇视为噪声
+      CHUNK_MIN_SEC: ${CHUNK_MIN_SEC:-15}
+      CHUNK_MAX_SEC: ${CHUNK_MAX_SEC:-60}
+      CHUNK_TARGET_SEC: ${CHUNK_TARGET_SEC:-40}
+      CHUNK_STUCK_SEC: ${CHUNK_STUCK_SEC:-900}
+      GPU_VRAM_RESERVE_MB: ${GPU_VRAM_RESERVE_MB:-1200}
+      GPU_QUEUE_WATERMARK: ${GPU_QUEUE_WATERMARK:-3}
+      # 运行时设置（settings 表）会覆盖上面这些 env；勾了"自动探测"后每次 tick 按硬件重算。
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8300}:8300"
+    volumes:
+      - ${HOST_DATA:-./data}:/data
+      - ${HOST_MODELS:-./models}:/models:ro
+      # 也可以把浏览器导出的 Netscape cookies 放宿主机只读挂进来（可选）
+      # - ${HOST_COOKIES:-./secrets/cookies.txt}:/secrets/cookies.txt:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # 让容器访问宿主机的 Ollama / mihomo
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8300/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }

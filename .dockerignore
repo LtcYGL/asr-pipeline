@@ -1,0 +1,12 @@
+**/__pycache__/
+**/*.pyc
+.git/
+.env*
+data/
+models/
+exports/
+*.sqlite3
+*.sqlite3-*
+tmp_*
+*.log
+.DS_Store

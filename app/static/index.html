@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>ASR Pipeline</title>
+<link rel="stylesheet" href="/static/style.css?v=30">
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="主导航">
+    <div class="rail-brand" title="ASR Pipeline">ASR</div>
+
+    <a class="rail-btn" href="#/" data-nav="dashboard" title="任务台">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path fill="currentColor" d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/>
+      </svg>
+      <span>任务</span>
+    </a>
+
+    <a class="rail-btn" href="#/review/" data-nav="review" title="校对台">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path fill="currentColor" d="M6 3h8l4 4v14H6zm7 1.5V8h3.5zM8 11h8v1.6H8zm0 3.2h8v1.6H8zm0 3.2h5.5v1.6H8z"/>
+      </svg>
+      <span>校对</span>
+    </a>
+
+    <a class="rail-btn" href="#/settings" data-nav="settings" title="设置">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path fill="currentColor" d="M5 5h14v2H5zm0 6h14v2H5zm0 6h14v2H5z"/>
+        <circle cx="9" cy="6" r="2.2" fill="currentColor"/>
+        <circle cx="15" cy="12" r="2.2" fill="currentColor"/>
+        <circle cx="8" cy="18" r="2.2" fill="currentColor"/>
+      </svg>
+      <span>设置</span>
+    </a>
+
+    <span class="rail-grow"></span>
+    <span id="railConn" class="rail-conn" title="实时连接状态"></span>
+  </nav>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div id="viewTitle" class="view-title">任务台</div>
+        <span id="connPill" class="conn-pill" title="SSE 实时数据"><i></i><span>连接中断 · 重连中</span></span>
+      </div>
+      <div class="topbar-right">
+        <span id="lastTick" class="hint mono">等待实时数据</span>
+      </div>
+    </header>
+    <main id="view" class="view"></main>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="modal" class="modal" hidden></div>
+<div id="monitorOverlay" class="monitor" hidden></div>
+<div id="tip" class="tip" hidden></div>
+
+<noscript><div class="noscript">该界面需要 JavaScript（原生，无外部依赖）。</div></noscript>
+<script src="/static/app.js?v=30" defer></script>
+</body>
+</html>

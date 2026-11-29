@@ -1,0 +1,12 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+httpx==0.28.1
+psutil==6.1.1
+numpy==1.26.4
+soundfile==0.12.1
+onnxruntime==1.20.1
+sherpa-onnx==1.10.46
+faster-whisper==1.1.0
+requests==2.32.3
+nvidia-ml-py==12.560.30
+yt-dlp==2026.10.21

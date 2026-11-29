@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 运行时数据（永远不入库：数据库、媒体、导出、状态、cookie）
+data/
+exports/
+models/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+cookies.txt
+
+# 本地环境
+.env
+.env.*
+!.env.example
+*.log
+*.tgz
+tmp_*
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
