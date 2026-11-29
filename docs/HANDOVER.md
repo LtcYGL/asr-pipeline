@@ -275,6 +275,8 @@ proxy   "<PROXY>"
 ## 11. 常用运维命令
 18. **校对台窗口化 + 说话人身份合并（v15，2026-11-29 12:5x）**：① 段落列表分页渲染（每批 40 段 + 「加载更多」，滚动自动追加），4h56m/497 段任务首屏不再卡；② 新增 `POST /api/tasks/{tid}/speakers/merge` `{from,to}`——改写 `tasks.diar` 的聚类 id 后重算 chunk 标签/句子/导出，秒级、不重跑 ASR 与分离；编号按总语音时长重排，合并后其它人可能顺移；③ 验收面板加「合并身份」按钮，弹窗 z-index 200（`.rv-drawer` 是 70，低了会被盖住）；④ 修掉 `allSpeakers` 混入 SPK01…SPK07 的问题。前端 `?v=30`，后端已 build 上线（sha256:aed61846…）。
 
+19. **1.0.0 发布（2026-11-29）**：仓库 <https://github.com/LtcYGL/asr-pipeline>（MIT），tag `v1.0.0`。部署从「写死内网路径」改为 `${HOST_DATA}`/`${HOST_MODELS}` 参数化，**升级时必须先 `cp .env.example .env` 并填对这两个路径**：填错时 compose 会新建一个空库、页面表现为「任务全没了」（旧库仍在盘上，改回 .env 再 `docker compose up -d` 即恢复）；`HOST_MODELS` 指错则 `cpu_whisper` worker 因找不到 turbo 模型反复退出。另：镜像名升为 `asr-pipeline:1.0.0`，新增 `/api/health` 真探针（db/master/workers）、可选 `ASR_API_TOKEN`、pytest 用例与 GitHub Actions CI。
+
 ```bash
 docker ps --filter name=asr-pipeline
 docker logs --since 20m asr-pipeline 2>&1 | tail -50
